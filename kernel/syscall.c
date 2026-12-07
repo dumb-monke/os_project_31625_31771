@@ -143,6 +143,11 @@ syscall(void)
 
   num = p->trapframe->a7;
 
+  // Count every system call this process makes, valid or not.
+  // Only this process writes p->nsyscall, and it is running on this
+  // CPU right now, so no lock is needed for the increment.
+  p->nsyscall++;
+
   if (num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0

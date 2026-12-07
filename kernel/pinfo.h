@@ -10,6 +10,7 @@ struct pinfo {
   int pid;                   // process ID
   int state;                 // enum procstate value (UNUSED, USED, SLEEPING, ...)
   char name[PINFO_NAMELEN];  // process name, nul-terminated
+  int nsyscall;              // system calls made since this process was created
 };
 
 #endif

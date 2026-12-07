@@ -101,4 +101,8 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // Written only by the process itself (in syscall()), so no lock is
+  // needed to update it. Reset to 0 in allocproc() when the slot is reused.
+  int nsyscall;                // Number of system calls made
 };
