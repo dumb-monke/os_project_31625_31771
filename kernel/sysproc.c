@@ -110,3 +110,17 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+// int getpinfo(struct pinfo *buf, int max)
+// Copy one struct pinfo per in-use process into buf, at most max records.
+// Returns the number of records copied, or -1 on a bad argument.
+uint64
+sys_getpinfo(void)
+{
+  uint64 buf; // user virtual address; the kernel must not dereference it
+  int max;
+
+  argaddr(0, &buf);
+  argint(1, &max);
+  return getpinfo(buf, max);
+}

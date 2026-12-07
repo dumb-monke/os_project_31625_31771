@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "pinfo.h"
 
 struct cpu cpus[NCPU];
 
@@ -700,4 +701,42 @@ procdump(void)
     printk("%d %s %s", p->pid, state, p->name);
     printk("\n");
   }
+}
+
+// Copy information about every in-use process to the user buffer at
+// address addr, at most max records. Returns the number of records
+// copied, 0 if max is 0, or -1 if max is negative or addr is bad.
+//
+// p->lock is held only while taking a consistent snapshot of one
+// process into a kernel-stack struct. It is released before copyout(),
+// because copyout() may fault in a page (vmfault -> kalloc) and must
+// not run while holding a spinlock with interrupts off.
+int
+getpinfo(uint64 addr, int max)
+{
+  struct proc *me = myproc();
+  struct proc *p;
+  struct pinfo info;
+  int n = 0;
+
+  if (max < 0)
+    return -1;
+
+  for (p = proc; p < &proc[NPROC] && n < max; p++) {
+    acquire(&p->lock);
+    if (p->state == UNUSED) {
+      release(&p->lock);
+      continue;
+    }
+    info.pid = p->pid;
+    info.state = p->state;
+    safestrcpy(info.name, p->name, sizeof(info.name));
+    release(&p->lock);
+
+    if (copyout(me->pagetable, me->sz, addr + n * sizeof(info),
+                (char *)&info, sizeof(info)) < 0)
+      return -1;
+    n++;
+  }
+  return n;
 }
