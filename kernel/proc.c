@@ -126,6 +126,9 @@ found:
   p->pid = allocpid();
   p->state = USED;
   p->nsyscall = 0; // a fresh process has made no system calls yet
+  p->rticks = 0;
+  p->nsched = 0;
+  
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -452,6 +455,7 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        p->nsched++;
         swtch(&c->context, &p->context);
 
         // Don't re-enable interrupts on release.
@@ -733,6 +737,8 @@ getpinfo(uint64 addr, int max)
     info.state = p->state;
     safestrcpy(info.name, p->name, sizeof(info.name));
     info.nsyscall = p->nsyscall;
+    info.rticks = p->rticks;
+    info.nsched = p->nsched;
     release(&p->lock);
 
     if (copyout(me->pagetable, me->sz, addr + n * sizeof(info),

@@ -32,7 +32,7 @@ main(int argc, char *argv[])
     exit(1);
   }
 
-  printf("PID\tSTATE   NAME            SYSCALLS\n");
+  printf("PID\tSTATE   NAME            SYSCALLS\tRTICKS\tNSCHED\n");
   for (i = 0; i < n; i++) {
     if (info[i].state >= 0 && info[i].state < sizeof(states) / sizeof(states[0]))
       state = states[info[i].state];
@@ -41,7 +41,7 @@ main(int argc, char *argv[])
     printf("%d\t", info[i].pid);
     pad(state, 8);
     pad(info[i].name, 16);
-    printf("%d\n", info[i].nsyscall);
+    printf("%d\t%d\t%d\n", info[i].nsyscall , info[i].rticks , info[i].nsched);
   }
   exit(0);
 }
