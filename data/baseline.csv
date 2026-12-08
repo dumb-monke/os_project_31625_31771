@@ -1,0 +1,17 @@
+
+cpus,workload,run,pid,name,rticks,nsched
+1,spin,1,4,spin,34,38
+1,spin,1,5,spin,34,35
+1,spin,1,6,spin,34,35
+1,mixed,1,8,spin,50,50
+1,mixed,1,9,spin,50,50
+1,mixed,1,10,iobound,0,50
+3,spin,1,4,spin,99,104
+3,spin,1,5,spin,98,100
+3,spin,1,6,spin,99,100
+3,spin,2,8,spin,100,101
+3,spin,2,9,spin,98,100
+3,spin,2,10,spin,99,99
+3,mixed,1,12,spin,100,101
+3,mixed,1,13,spin,99,100
+3,mixed,1,14,iobound,0,103

@@ -259,3 +259,45 @@ The return value is written into the saved `a0` register in `syscall()` using `p
 6. `syscall()` uses the syscall number to select the appropriate handler from the syscall dispatch table and calls `sys_getpinfo()`.
 
 
+milestone 2 entry
+
+## Milestone 2.4 — Round-Robin Baseline
+
+### Predictions and Measurements
+
+| Workload | CPUs | Prediction | Actual RTICKS |
+|---|---:|---|---|
+| Three spin | 1 | Each process gets approximately one-third of CPU time | 34, 34, 34 |
+| Three spin | 3 | All three processes get approximately equal runtime | 99, 98, 99 (run 1); 100, 98, 99 (run 2) |
+| Two spin + one iobound | 1 | Spin processes get most CPU time; iobound gets very little | 50, 50, 0 |
+| Two spin + one iobound | 3 | Spin processes get most CPU time; iobound gets very little | 100, 99, 0 |
+
+The raw measurements, including PIDs and scheduling counts, are saved in `data/baseline.csv`.
+
+### Explanation of Results
+
+**Three spin processes:**
+
+The three spin processes continuously remain runnable because they never sleep or voluntarily give up the CPU. The round-robin scheduler repeatedly selects runnable processes, so they receive approximately equal CPU time.
+
+With one CPU, their runtime ticks were 34 each. With three CPUs, their runtime ticks were also nearly equal, but the total runtime ticks increased because multiple CPUs could execute processes concurrently.
+
+**Mixed workload:**
+
+The two spin processes received 50 runtime ticks each with one CPU and approximately 100 each with three CPUs. The iobound process received zero runtime ticks in both tests.
+
+To understand this, consider what `scheduler()` actually does:
+
+1. It loops through the process table.
+2. It acquires a process's lock.
+3. It checks whether the process state is `RUNNABLE`.
+4. If runnable, it marks the process as `RUNNING` and switches to it using `swtch()`.
+5. When that process yields, sleeps, or exits, execution returns to the scheduler, which continues scanning the process table.
+
+The iobound process performs a short computation and then calls `pause(1)`. This puts it to sleep, changing its state so it is no longer `RUNNABLE`. The scheduler skips sleeping processes and selects another runnable process.
+
+This explains why the iobound process can have a high `nsched` count but zero `rticks`: it is selected frequently, but its short execution bursts finish before a timer tick is recorded while it is running.
+
+### Conclusion
+
+The unchanged round-robin scheduler gives continuously runnable CPU-bound processes approximately equal runtime. I/O-bound processes spend much of their time sleeping, allowing CPU-bound processes to use more of the available CPU time. The experiment also demonstrates that scheduling frequency (`nsched`) and runtime (`rticks`) measure different things.

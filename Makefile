@@ -155,6 +155,7 @@ UPROGS=\
 	$U/_spin\
 	$U/_iobound\
 	$U/_pinfotest\
+	$U/_schedtest\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
