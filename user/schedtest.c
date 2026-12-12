@@ -1,4 +1,3 @@
-
 #include "kernel/types.h"
 #include "kernel/pinfo.h"
 #include "kernel/param.h"
@@ -61,14 +60,15 @@ main(int argc, char *argv[])
     exit(1);
   }
 
-  printf("pid,name,rticks,nsched\n");
+  printf("pid,name,tickets,rticks,nsched\n");
 
   for (i = 0; i < NCHILD; i++) {
     for (int j = 0; j < n; j++) {
       if (info[j].pid == pids[i]) {
-        printf("%d,%s,%d,%d\n",
+        printf("%d,%s,%d,%d,%d\n",
                info[j].pid,
                info[j].name,
+               info[j].tickets,
                info[j].rticks,
                info[j].nsched);
         break;

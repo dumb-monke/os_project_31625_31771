@@ -13,6 +13,7 @@ struct pinfo {
   int nsyscall;              // system calls made since this process was created
   int rticks;
   int nsched;
+  int tickets;               //lottery tickets, 1..1000 (3.1)
 };
 
 #endif

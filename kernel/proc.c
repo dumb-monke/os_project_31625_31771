@@ -128,6 +128,8 @@ found:
   p->nsyscall = 0; // a fresh process has made no system calls yet
   p->rticks = 0;
   p->nsched = 0;
+  p->tickets = 10; //default number of tickets for a new process (3,1)
+
   
 
   // Allocate a trapframe page.
@@ -293,6 +295,8 @@ kfork(void)
   np->cwd = idup(p->cwd);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
+
+  np->tickets = p->tickets; //inherit the number of tickets from the parent (3.1)
 
   pid = np->pid;
 
@@ -739,6 +743,7 @@ getpinfo(uint64 addr, int max)
     info.nsyscall = p->nsyscall;
     info.rticks = p->rticks;
     info.nsched = p->nsched;
+    info.tickets = p->tickets; //lottery tickets, 1..1000 (3.1)
     release(&p->lock);
 
     if (copyout(me->pagetable, me->sz, addr + n * sizeof(info),

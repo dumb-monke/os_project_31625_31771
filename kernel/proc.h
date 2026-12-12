@@ -107,5 +107,6 @@ struct proc {
   int nsyscall;                // Number of system calls made
   int rticks;
   int nsched;
+  int tickets;                //lottery tickets, 1..1000 (3.1)
 };
 

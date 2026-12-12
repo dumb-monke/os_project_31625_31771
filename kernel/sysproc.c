@@ -124,3 +124,22 @@ sys_getpinfo(void)
   argint(1, &max);
   return getpinfo(buf, max);
 }
+
+
+uint64
+sys_settickets(void)
+{
+  int n;
+  struct proc *p = myproc();
+
+  argint(0, &n);
+  if (n < 1 || n > 1000) 
+    return -1;
+  
+  acquire(&p->lock); //the schedular on other CPUs reads p->tickets
+  p->tickets = n;
+  release(&p->lock);
+  return 0;
+}
+
+
