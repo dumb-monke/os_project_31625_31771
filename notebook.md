@@ -301,3 +301,34 @@ This explains why the iobound process can have a high `nsched` count but zero `r
 ### Conclusion
 
 The unchanged round-robin scheduler gives continuously runnable CPU-bound processes approximately equal runtime. I/O-bound processes spend much of their time sleeping, allowing CPU-bound processes to use more of the available CPU time. The experiment also demonstrates that scheduling frequency (`nsched`) and runtime (`rticks`) measure different things.
+
+
+milestone 3 entry
+
+### Fairness Test
+
+Ran `schedtest 500 10 30` using the lottery scheduler with `CPUS=1`.
+
+| PID | Tickets | Runtime ticks | Scheduling decisions | CPU share |
+|---|---:|---:|---:|---:|
+| 4 | 10 | 127 | 128 | 25.4% |
+| 5 | 30 | 373 | 377 | 74.6% |
+
+The expected CPU shares were 25% and 75%, respectively. The measured results were very close to the expected proportions, demonstrating that the lottery scheduler distributes CPU time according to ticket ownership.
+
+### Stress Tests
+
+All four `usertests -q` configurations passed:
+
+- Round-robin, CPUS=1
+- Round-robin, CPUS=3
+- Lottery, CPUS=1
+- Lottery, CPUS=3
+
+### (a) Locking Design
+
+The lottery scheduler uses each process's `p->lock` to protect its state and ticket count. During the first pass, it acquires each process lock to check whether the process is RUNNABLE and to calculate the total number of tickets. During the second pass, it acquires the process lock again and rechecks the process state because another CPU might have changed it. Once a winning process is found, the scheduler changes its state to RUNNING while still holding its lock. This prevents another CPU from selecting the same process because that CPU must acquire the same lock and will see that the process is no longer RUNNABLE. The selected process keeps the lock across the context switch, and the scheduler releases it after the process switches back.
+
+### (b) Bug Encountered
+
+While implementing the random-number generator, compilation initially failed with errors about unknown types such as `pagetable_t` and `pte_t`. I examined the compiler errors and found that `kernel/rand.c` included `defs.h` without first including `riscv.h`. The definitions required by `defs.h` were therefore unavailable when it was processed. I fixed the issue by including `riscv.h` before `defs.h`. After this change, the kernel compiled and booted successfully.
