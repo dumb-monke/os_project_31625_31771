@@ -434,6 +434,65 @@ kwait(uint64 addr)
 //  - swtch to start running that process.
 //  - eventually that process transfers control
 //    via swtch back to the scheduler.
+#ifdef SCHED_LOTTERY
+// Lottery scheduler (3.3). Holds at most one p->lock at a time.
+void
+scheduler(void)
+{
+  struct proc *p;
+  struct cpu *c = mycpu();
+
+  c->proc = 0;
+  for (;;) {
+    // same as round-robin: let pending interrupts in, then turn them off
+    intr_on();
+    intr_off();
+
+    // Pass 1: total tickets of RUNNABLE processes.
+    int total = 0;
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE)
+        total += p->tickets;
+      release(&p->lock);
+    }
+
+    // (iii) nothing runnable: sleep this core until an interrupt.
+    if (total == 0) {
+      asm volatile("wfi");
+      continue;
+    }
+
+    // Draw the winning ticket: 0 .. total-1.
+    int winner = random() % total;
+
+    // Pass 2: find the holder of the winning ticket.
+    // (ii) States may have changed since pass 1, so re-check RUNNABLE
+    // under the lock. If no winner is found, loop and draw again.
+    int sum = 0;
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        sum += p->tickets;
+        if (sum > winner) {
+          // From here on: identical to round-robin.
+          p->state = RUNNING;
+          p->nsched++;
+          c->proc = p;
+          swtch(&c->context, &p->context);
+
+          // Don't re-enable interrupts on release.
+          mycpu()->intena = 0;
+          c->proc = 0;
+          release(&p->lock);
+          break;          // one decision per draw
+        }
+      }
+      release(&p->lock);
+    }
+  }
+}
+#else
 void
 scheduler(void)
 {
@@ -478,6 +537,7 @@ scheduler(void)
     }
   }
 }
+#endif
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
