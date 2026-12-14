@@ -1,21 +1,38 @@
 # Lab notebook: Who Gets the CPU?
 
-**Team:** Zain Aleem (31771), Saad Faheem (31625) 
+**Team:** Zain Aleem (31771), Saad Faheem (31625)
 **Help from outside the team:** none
 
 ---
 
+## Who led what
+
+| Milestone | Task | Lead |
+|---|---|---|
+| M1 | 1.1 gdb trace and entry 1 | Each member alone (second syscall: Zain `write`, Saad `exec`) |
+| M1 | 1.2 `getpinfo` | Zain Aleem |
+| M1 | 1.3 `ps` | Saad Faheem |
+| M1 | 1.4 `nsyscall` | Saad Faheem |
+| M2 | 2.1 `rticks` and `nsched` | Zain Aleem |
+| M2 | 2.2 `spin` and `iobound` | Zain Aleem |
+| M2 | 2.3 `schedtest` | Saad Faheem |
+| M2 | 2.4 Round-robin baseline | Saad Faheem |
+| M3 | 3.1 Tickets and `settickets()` | Zain Aleem |
+| M3 | 3.2 Random number generator | Saad Faheem |
+| M3 | 3.3 Lottery scheduler | Zain Aleem (with Saad) |
+| M3 | 3.4 Stress tests | Saad Faheem |
+| M4 | 4.1 Ratio experiment | Zain Aleem |
+| M4 | 4.2 Own question (b), CPUS=3 | Saad Faheem |
+| M4 | 4.3 AI check | Saad Faheem |
+| M4 | 4.4 Report | Both |
+
+Note on git history: the three M1 commits for 1.3, 1.4 and `pinfotest` show the author
+`staging <staging@example.com>`. They were applied by Saad with `git am` from patch files that
+carried a placeholder author. `.mailmap` maps them to Saad.
+
+---
+
 ## Milestone 1
-
-### Who led what
-
-| Task | Responsibility |
-|---|---|
-| 1.1 GDB tracing | Each member individually |
-| 1.1 Second syscall | Zain: `write`; Saad: `exec` |
-| 1.2 `getpinfo` | Zain Aleem |
-| 1.3 `ps` | Saad Faheem |
-| 1.4 `nsyscall` | Saad Faheem |
 
 ### Design decision (1.4): where `nsyscall` is reset
 
@@ -83,51 +100,6 @@ Locking: only the process itself increments `p->nsyscall` (in `syscall()`, while
 -> 1 (one character written)
 ```
 
-
-
-**Trace 3: `getpinfo` from `ps`**
-
-I used `make qemu-gdb CPUS=1`, set a conditional breakpoint at `syscall()` for syscall number 23, and ran `ps` in the xv6 shell.
-
-```text
-(gdb) bt
-#0  syscall () at kernel/syscall.c:140
-#1  0x000000008000272a in usertrap () at kernel/trap.c:68
-#2  0x0000003ffffff09c in ?? ()
-
-(gdb) p myproc()->name
-$1 = "ps", '\000' <repeats 13 times>
-
-(gdb) p myproc()->trapframe->a7
-$2 = 23
-
-(gdb) p/x myproc()->trapframe->epc
-$3 = 0x4b4
-
-(gdb) step
-sys_getpinfo () at kernel/sysproc.c:123
-
-(gdb) bt
-#0  sys_getpinfo () at kernel/sysproc.c:123
-#1  0x00000000800029ac in syscall () at kernel/syscall.c:154
-#2  0x000000008000272a in usertrap () at kernel/trap.c:68
-#3  0x0000003ffffff09c in ?? ()
-
-(gdb) finish
-Run till exit from #0  sys_getpinfo () at kernel/sysproc.c:123
-0x00000000800029ac in syscall () at kernel/syscall.c:154
-154     p->trapframe->a0 = syscalls[num]();
-Value returned is $5 = 3
-
-(gdb) next
-usertrap () at kernel/trap.c:81
-
-(gdb) p myproc()->trapframe->a0
-$6 = 3
-```
-
-
-
 **What I learned from the traces**
 
 - Frame #2 (`0x3ffffff09c`) is `uservec` in the trampoline page, mapped at `TRAMPOLINE` = `0x3ffffff000`. GDB shows `??` because the trampoline runs at a different address than where it was linked.
@@ -146,7 +118,7 @@ $6 = 3
 
 ---
 
-## Notebook entry 2: Saad Faheem
+## Notebook entry 1: Saad Faheem
 
 **Trace 1: `write` syscall from the shell**
 
@@ -258,52 +230,63 @@ The return value is written into the saved `a0` register in `syscall()` using `p
 5. `usertrap()` calls `syscall()` in `kernel/syscall.c`, which reads the syscall number from the saved `a7` register.
 6. `syscall()` uses the syscall number to select the appropriate handler from the syscall dispatch table and calls `sys_getpinfo()`.
 
+---
 
-milestone 2 entry
+## Notebook entry 2 (Milestone 2, joint): Round-robin baseline
 
-## Milestone 2.4 — Round-Robin Baseline
+Setup: `schedtest` runs the workload for T = 100 ticks, then reads `getpinfo`.
+Raw data: `data/baseline.csv`.
 
-### Predictions and Measurements
+### Predictions and measurements
 
-| Workload | CPUs | Prediction | Actual RTICKS |
-|---|---:|---|---|
-| Three spin | 1 | Each process gets approximately one-third of CPU time | 34, 34, 34 |
-| Three spin | 3 | All three processes get approximately equal runtime | 99, 98, 99 (run 1); 100, 98, 99 (run 2) |
-| Two spin + one iobound | 1 | Spin processes get most CPU time; iobound gets very little | 50, 50, 0 |
-| Two spin + one iobound | 3 | Spin processes get most CPU time; iobound gets very little | 100, 99, 0 |
+| Workload | CPUs | Prediction (rticks each) | Measured rticks | Measured nsched |
+|---|---:|---|---|---|
+| 3 × spin | 1 | 1/3 of 100 ≈ 33 each | 34, 34, 34 | 38, 35, 35 |
+| 3 × spin | 3 | one CPU each ≈ 100 each | 99, 98, 99 / 100, 98, 99 | ≈ 100 each |
+| 2 × spin + iobound | 1 | spins ≈ 50 each, iobound ≈ 0 | 50, 50, **0** | 50, 50, **50** |
+| 2 × spin + iobound | 3 | spins ≈ 100 each, iobound ≈ 0, third CPU mostly idle | 100, 99, **0** | 101, 100, **103** |
 
-The raw measurements, including PIDs and scheduling counts, are saved in `data/baseline.csv`.
+Done-when check: with CPUS=1, each spin got 34/102 = 33.3% of the ticks.
 
-### Explanation of Results
+### Spin processes
 
-**Three spin processes:**
+A spin process never sleeps, so it only leaves the CPU when the timer interrupt forces it
+(`clockintr()` → `yield()` → RUNNABLE). That is why rticks ≈ nsched: every time it is
+scheduled, it runs for a full tick. With 1 CPU the three spins take turns and each gets 1/3.
+With 3 CPUs each spin has a CPU to itself, so each gets about 100 of 100 ticks.
 
-The three spin processes continuously remain runnable because they never sleep or voluntarily give up the CPU. The round-robin scheduler repeatedly selects runnable processes, so they receive approximately equal CPU time.
+### iobound, explained with `scheduler()`
 
-With one CPU, their runtime ticks were 34 each. With three CPUs, their runtime ticks were also nearly equal, but the total runtime ticks increased because multiple CPUs could execute processes concurrently.
+`scheduler()` loops over `proc[]` in order. For each process it takes `p->lock`, and if the
+process is RUNNABLE it sets it RUNNING and `swtch()`es to it. iobound runs a short burst, then
+calls `pause(1)`, which `sleep()`s. It becomes SLEEPING and gives the CPU back before a timer
+tick arrives, which is why its rticks stays at 0.
 
-**Mixed workload:**
+- **1 CPU:** one pass of the scheduler loop runs spin (1 full tick), the other spin (1 full
+  tick), then iobound (a short burst). A pass takes about 2 ticks, so iobound is picked about
+  once per 2 ticks: nsched ≈ 100 / 2 = 50.
+- **3 CPUs:** the two spins occupy two CPUs. iobound runs on the third CPU every time it wakes
+  (once per tick), so nsched ≈ 100. The spins gain nothing from iobound sleeping, because each
+  already has a whole CPU. The third CPU is idle most of the time.
 
-The two spin processes received 50 runtime ticks each with one CPU and approximately 100 each with three CPUs. The iobound process received zero runtime ticks in both tests.
+### Limitation
 
-To understand this, consider what `scheduler()` actually does:
+rticks only samples the running process when a timer tick fires. iobound ran 50–100 short
+bursts but got 0 rticks, so rticks undercounts processes whose bursts are shorter than a tick.
+Its real CPU use is not zero.
 
-1. It loops through the process table.
-2. It acquires a process's lock.
-3. It checks whether the process state is `RUNNABLE`.
-4. If runnable, it marks the process as `RUNNING` and switches to it using `swtch()`.
-5. When that process yields, sleeps, or exits, execution returns to the scheduler, which continues scanning the process table.
+---
 
-The iobound process performs a short computation and then calls `pause(1)`. This puts it to sleep, changing its state so it is no longer `RUNNABLE`. The scheduler skips sleeping processes and selects another runnable process.
+## Notebook entry 3 (Milestone 3, joint): Lottery scheduler
 
-This explains why the iobound process can have a high `nsched` count but zero `rticks`: it is selected frequently, but its short execution bursts finish before a timer tick is recorded while it is running.
+Build: `make clean`, then `make qemu SCHED=LOTTERY` (or `SCHED=RR`, the default). The Makefile
+passes `-DSCHED_$(SCHED)`, and `scheduler()` in `kernel/proc.c` is selected with
+`#ifdef SCHED_LOTTERY`. `make clean` is needed when switching, because `make` does not notice
+the changed flag.
 
-### Conclusion
-
-The unchanged round-robin scheduler gives continuously runnable CPU-bound processes approximately equal runtime. I/O-bound processes spend much of their time sleeping, allowing CPU-bound processes to use more of the available CPU time. The experiment also demonstrates that scheduling frequency (`nsched`) and runtime (`rticks`) measure different things.
-
-
-milestone 3 entry
+Random numbers: `kernel/rand.c` (xorshift, protected by its own spinlock `randlock`), seeded
+with **31625, Saad Faheem's student ID**. The seed is fixed, so every boot draws the same
+sequence and runs can be reproduced.
 
 ### Fairness Test
 
@@ -325,10 +308,88 @@ All four `usertests -q` configurations passed:
 - Lottery, CPUS=1
 - Lottery, CPUS=3
 
-### (a) Locking Design
+### Same workload under both policies (`schedtest 500 10 30`, CPUS=1)
 
-The lottery scheduler uses each process's `p->lock` to protect its state and ticket count. During the first pass, it acquires each process lock to check whether the process is RUNNABLE and to calculate the total number of tickets. During the second pass, it acquires the process lock again and rechecks the process state because another CPU might have changed it. Once a winning process is found, the scheduler changes its state to RUNNING while still holding its lock. This prevents another CPU from selecting the same process because that CPU must acquire the same lock and will see that the process is no longer RUNNABLE. The selected process keeps the lock across the context switch, and the scheduler releases it after the process switches back.
+| Policy | 10 tickets | 30 tickets |
+|---|---|---|
+| RR | 250 (50%) | 250 (50%) |
+| LOTTERY | 128 (25.3%) | 377 (74.7%) |
 
-### (b) Bug Encountered
+Round-robin ignores tickets; lottery follows them.
 
-While implementing the random-number generator, compilation initially failed with errors about unknown types such as `pagetable_t` and `pte_t`. I examined the compiler errors and found that `kernel/rand.c` included `defs.h` without first including `riscv.h`. The definitions required by `defs.h` were therefore unavailable when it was processed. I fixed the issue by including `riscv.h` before `defs.h`. After this change, the kernel compiled and booted successfully.
+### (a) Locking design
+
+Each process's `p->lock` protects its `state` and `tickets`, so the scheduler reads both only
+while holding that lock, and `settickets()` takes it when writing. The scheduler holds at most
+one `p->lock` at a time. Pass 1 takes each lock in turn to add up the tickets of RUNNABLE
+processes. `random()` is then called with no `p->lock` held (it takes only `randlock`), so the
+two kinds of lock are never held together. Pass 2 takes each lock again and re-checks RUNNABLE,
+because another CPU may have run, put to sleep or killed a process since pass 1. If no winner
+is found, the scheduler draws again instead of running anything. The winner is set RUNNING
+before its lock is released. Any other CPU must take the same lock to look at it, and then sees
+RUNNING and skips it, so two CPUs can never run the same process. The lock is handed across
+`swtch()`: the scheduler acquires it, and the process releases it on the other side (in
+`yield()` after `sched()` returns, or in `forkret()` the first time). When the process gives up
+the CPU, it re-acquires its own lock before `sched()`, and the scheduler releases it after
+`swtch()` returns.
+
+### (b) Bugs encountered
+
+**Bug 1: `rand.c` did not compile.** While implementing the random number generator,
+compilation failed with errors about unknown types such as `pagetable_t` and `pte_t`. Reading
+the compiler errors showed that `kernel/rand.c` included `defs.h` without first including
+`riscv.h`, so the types `defs.h` uses were not defined yet. Including `riscv.h` before `defs.h`
+fixed it, and the kernel compiled and booted.
+
+**Bug 2: "lottery" behaved like round-robin.**
+- *Symptom:* with tickets 10 and 30, `schedtest 500 10 30` gave 250 / 250 although we had
+  built with `SCHED=LOTTERY`. Earlier tests with equal tickets had looked correct, so we had not
+  noticed.
+- *How we found it:* `grep -n "SCHED" Makefile kernel/proc.c` showed `CFLAGS += -DSCHED=$(SCHED)`.
+- *Cause:* that line defines a macro named `SCHED` with the value `LOTTERY`, but `proc.c` tests
+  `#ifdef SCHED_LOTTERY`. That macro was never defined, so the `#else` (round-robin) branch was
+  always compiled, with no error or warning.
+- *Fix:* changed the line to `CFLAGS += -DSCHED_$(SCHED)` and rebuilt after `make clean`.
+  The same test then gave 128 / 377 (25% / 75%).
+
+Lesson: a test where every process has equal tickets cannot tell lottery from round-robin.
+
+---
+
+## Milestone 4 notes
+
+### 4.1 Our ratio (led by Zain Aleem)
+
+K = 71, the last two digits of **Zain Aleem's ID (31771)**.
+Tickets: 10, 10 × (1 + 71 mod 4) = **40**, 10 × (2 + 71 mod 7) = **30**.
+Expected shares: 10/80 = **12.5%**, 40/80 = **50%**, 30/80 = **37.5%**.
+
+Method: `make clean`, `make qemu SCHED=LOTTERY CPUS=1`, then `schedtest T 10 40 30` for
+T = 50, 200 and 1000 ticks, 3 trials each. All 9 runs were made in one boot. Because the seed is
+fixed, rebooting between trials would have repeated the same random sequence and given identical
+"trials". Commands were typed one at a time: pasting several at once garbled the shell input.
+
+Raw data: `data/ratio.csv`. Plot: `plots/ratio.png` (made with `plot_ratio.py`).
+Observed share = rticks / sum of the three rticks in that trial.
+Error of a trial = mean over the three processes of |observed − expected|.
+
+| T (ticks) | 10 tickets (12.5%) | 40 tickets (50%) | 30 tickets (37.5%) | Mean error (pct. points) |
+|---:|---|---|---|---:|
+| 50 | 11.3, 22.0, 10.7 | 45.3, 50.0, 64.3 | 43.4, 28.0, 25.0 | 6.6 |
+| 200 | 15.6, 15.3, 13.6 | 53.3, 50.0, 49.0 | 31.1, 34.7, 37.4 | 2.3 |
+| 1000 | 13.4, 10.6, 11.3 | 49.0, 54.3, 51.5 | 37.6, 35.1, 37.2 | 1.5 |
+
+The error shrinks as runs get longer. Each tick is one lottery draw, so over N draws the random
+error of a share p is about √(p(1 − p) / N). For the 50% process that predicts about 7 points
+at N = 50 and about 1.6 points at N = 1000, close to what we measured (6.6 and 1.5). Lottery is
+proportional on average, but over short intervals luck dominates: halving the error needs 4×
+the run length.
+
+First attempt: our first set of runs gave exactly equal shares (17/17/17, 67/67/67,
+334/334/334). The kernel had been built without `SCHED=LOTTERY` taking effect. We rebuilt with
+`make clean` and `make qemu SCHED=LOTTERY CPUS=1`, checked that the compile line showed
+`-DSCHED_LOTTERY`, and repeated all runs.
+
+### 4.2 and 4.3
+
+See the report: section 2 for our CPUS=3 experiment (4.2 b), section 4 for the AI check (4.3).
